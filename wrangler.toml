@@ -1,0 +1,25 @@
+name = "worktreewise-posts-scheduler"
+main = "worker.ts"
+compatibility_date = "2026-12-20"
+
+[triggers]
+crons = ["0 0 * * *"]
+
+[vars]
+GEMINI_MODEL = "gemini-3.8-flash"
+GROQ_MODEL = "qwen/qwen3.8-27b"
+
+[secrets]
+required = [
+  "NOTION_API_KEY",
+  "NOTION_DATABASE_ID",
+  "BUFFER_API_KEY_1",
+  "BUFFER_PROFILE_1",
+  "BUFFER_API_KEY_2",
+  "BUFFER_PROFILE_2",
+  "GEMINI_API_KEY",
+  "WORKER_TRIGGER_TOKEN"
+]
+
+[observability]
+enabled = true

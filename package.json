@@ -7,15 +7,20 @@
     "generate": "tsx src/generate-posts.ts",
     "schedule:local": "tsx --env-file=.env.local src/schedule.ts",
     "generate:local": "tsx --env-file=.env.local src/generate-posts.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "worker:dev": "wrangler dev",
+    "worker:deploy": "wrangler deploy",
+    "worker:types": "wrangler types"
   },
   "dependencies": {
     "@notionhq/client": "^2.3.0"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261217.1",
     "@types/node": "^22.20.2",
     "dotenv": "^17.4.2",
     "tsx": "^4.23.13",
-    "typescript": "^7.0.2"
+    "typescript": "^7.0.2",
+    "wrangler": "^4.176.0"
   }
 }

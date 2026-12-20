@@ -201,7 +201,13 @@ export async function generateWithGemini(prompt: string): Promise<string> {
                             }
                         ]
                     }
-                ]
+                ],
+                generationConfig: {
+                    thinkingConfig: {
+                        thinkingLevel: "low"
+                    },
+                    maxOutputTokens: 16384
+                }
             })
         }
     );
@@ -216,7 +222,10 @@ export async function generateWithGemini(prompt: string): Promise<string> {
         throw error;
     }
 
-    const text = json?.candidates?.[0]?.content?.parts?.[0]?.text;
+    const parts = json?.candidates?.[0]?.content?.parts || [];
+    const text =
+        parts.find((p: any) => !p.thought && typeof p.text === "string")?.text ??
+        parts[0]?.text;
     if (!text) {
         throw new Error(`Empty response from Gemini: ${JSON.stringify(json)}`);
     }
@@ -328,33 +337,62 @@ async function requestBatch(count: number, recentPostTexts: string[] = []): Prom
 // Backward-compatibility export
 export const requestBatchFromGemini = requestBatch;
 
+const MAX_POSTS_PER_BATCH = 20;
+
 export async function generatePosts(targetCount: number = 140): Promise<GeneratedPost[]> {
-    console.log(`[generatePosts] Generating exactly ${targetCount} posts`);
+    console.log(`[generatePosts] Generating exactly ${targetCount} posts (batch size: ${MAX_POSTS_PER_BATCH})`);
 
     const accumulatedPosts: GeneratedPost[] = [];
     let attempts = 0;
-    const maxAttempts = 3;
+    let consecutiveErrors = 0;
+    const maxConsecutiveErrors = 3;
+    const maxAttempts = Math.ceil(targetCount / MAX_POSTS_PER_BATCH) + 5;
+    let lastError: unknown = null;
 
     while (accumulatedPosts.length < targetCount && attempts < maxAttempts) {
         attempts++;
         const remainingNeeded = targetCount - accumulatedPosts.length;
-        console.log(`[generatePosts] Batch attempt ${attempts}: requesting ${remainingNeeded} posts`);
+        const batchSize = Math.min(remainingNeeded, MAX_POSTS_PER_BATCH);
+        console.log(
+            `[generatePosts] Batch attempt ${attempts}: requesting ${batchSize} posts (${accumulatedPosts.length}/${targetCount} accumulated)`
+        );
 
         try {
             const batch = await requestBatch(
-                remainingNeeded,
+                batchSize,
                 accumulatedPosts.map((p) => p.text)
             );
 
+            consecutiveErrors = 0;
             accumulatedPosts.push(...batch);
             console.log(`[generatePosts] Accumulated ${accumulatedPosts.length}/${targetCount} posts`);
         } catch (error) {
-            console.error(`[generatePosts] Batch attempt ${attempts} failed:`, error);
-            if (accumulatedPosts.length === 0 && attempts >= maxAttempts) {
-                throw error;
+            consecutiveErrors++;
+            lastError = error;
+            console.error(`[generatePosts] Batch attempt ${attempts} failed (${consecutiveErrors}/${maxConsecutiveErrors}):`, error);
+
+            if (consecutiveErrors >= maxConsecutiveErrors) {
+                if (accumulatedPosts.length === 0) {
+                    throw error;
+                }
+                break;
             }
-            break;
+
+            if (isTemporaryGeminiError(error)) {
+                const delayMs = consecutiveErrors * 2000;
+                console.warn(`[generatePosts] Retrying after ${delayMs}ms...`);
+                await new Promise((resolve) => setTimeout(resolve, delayMs));
+            } else {
+                if (accumulatedPosts.length === 0) {
+                    throw error;
+                }
+                break;
+            }
         }
+    }
+
+    if (accumulatedPosts.length === 0 && lastError) {
+        throw lastError;
     }
 
     if (accumulatedPosts.length < targetCount) {

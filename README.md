@@ -1,28 +1,28 @@
 # posts-scheduler
 
-Automated social media post scheduler and content generator powered by Notion, Buffer, Gemini AI, and GitHub Actions.
+Automated social media post scheduler and content generator powered by Notion, Buffer, Gemini AI, and Cloudflare Workers.
 
 ## Overview
 
 This project automatically manages scheduled posts for WorktreeWise:
-1. **Daily Scheduler (`src/schedule.ts`)**: Runs every day at 00:00 UTC via GitHub Actions. It fetches ready posts from a Notion database, schedules up to 10 posts for account 1 and up to 10 posts for account 2 via Buffer API, and marks them as scheduled in Notion.
+1. **Daily Scheduler (`worker.ts`)**: Runs every day at 00:00 UTC via a Cloudflare Worker Cron Trigger. It fetches ready posts from a Notion database, schedules up to 10 posts for account 1 and up to 10 posts for account 2 via Buffer API, and marks them as scheduled in Notion.
 2. **Auto-Replenish**: If no ready posts remain in Notion after scheduling, it automatically calls the post generator to generate and insert 140 new posts.
 3. **On-Demand Generation (`src/generate-posts.ts`)**: Generates and inserts new posts using Google Gemini AI, calculating appropriate publishing time slots across days.
 
 ---
 
-## GitHub Actions Workflows
+## Cloudflare Worker
 
-The project runs directly on GitHub Actions runners (migrated from Vercel):
+The production scheduler runs as `worktreewise-posts-scheduler`:
 
-| Workflow | File | Trigger | Description |
-| :--- | :--- | :--- | :--- |
-| **Schedule Posts** | `.github/workflows/schedule.yml` | Daily at `00:00 UTC` & manual (`workflow_dispatch`) | Runs the daily Buffer post scheduler and auto-generates posts if the queue is empty. |
-| **Generate Posts** | `.github/workflows/generate-posts.yml` | Manual (`workflow_dispatch`) | Generates a fresh batch of posts and inserts them into Notion on demand. |
+- Cron `0 0 * * *` runs the scheduler daily at 00:00 UTC.
+- `POST /run` manually runs scheduling and auto-replenishment.
+- `POST /generate` manually generates a fresh batch of posts.
+- Manual endpoints require `Authorization: Bearer $WORKER_TRIGGER_TOKEN`.
 
-### Required GitHub Secrets
+### Required Cloudflare secrets
 
-To allow the workflows to execute successfully, configure the following secrets in your GitHub repository (**Settings > Secrets and variables > Actions > Repository secrets**):
+Configure these with Wrangler or in the Cloudflare dashboard. Do not put secret values in `wrangler.toml`:
 
 - `NOTION_API_KEY`: Notion integration API key / token.
 - `NOTION_DATABASE_ID`: Notion database ID where posts are stored.
@@ -31,9 +31,26 @@ To allow the workflows to execute successfully, configure the following secrets 
 - `BUFFER_API_KEY_2`: Buffer API token for the second profile.
 - `BUFFER_PROFILE_2`: Buffer channel/profile ID for the second account.
 - `GEMINI_API_KEY`: Google Gemini API key used for post content generation.
-- `GEMINI_MODEL`: (Optional) Google Gemini model to use (default: `gemini-3.6-flash`).
-- `GROQ_API_KEY`: Groq API key used as fallback when Gemini encounters temporary errors.
-- `GROQ_MODEL`: (Optional) Groq model to use (default: `qwen/qwen3.8-27b`).
+- `GEMINI_MODEL`: (Optional) Google Gemini model to use (default: `gemini-3.8-flash`).
+- `WORKER_TRIGGER_TOKEN`: Token for the manual `/run` and `/generate` endpoints.
+
+Deploy with:
+
+```bash
+npm install
+npx wrangler login
+npx wrangler secret put NOTION_API_KEY
+npx wrangler secret put NOTION_DATABASE_ID
+npx wrangler secret put BUFFER_API_KEY_1
+npx wrangler secret put BUFFER_PROFILE_1
+npx wrangler secret put BUFFER_API_KEY_2
+npx wrangler secret put BUFFER_PROFILE_2
+npx wrangler secret put GEMINI_API_KEY
+npx wrangler secret put WORKER_TRIGGER_TOKEN
+npm run worker:deploy
+```
+
+Test locally with `npm run worker:dev`. To test the scheduled handler, run `npx wrangler dev --test-scheduled` and call the local scheduled route.
 
 ---
 
