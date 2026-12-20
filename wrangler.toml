@@ -1,4 +1,4 @@
-name = "worktreewise-posts-scheduler"
+name = "posts-scheduler"
 main = "worker.ts"
 compatibility_date = "2026-12-20"
 
